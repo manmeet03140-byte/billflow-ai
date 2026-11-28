@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BillFlow AI — Local Invoice Automation</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --green-bg: #dcfce7;
+      --green-text: #166534;
+      --amber-bg: #fef3c7;
+      --amber-text: #92400e;
+      --amber-border: #f59e0b;
+      --red-bg: #fee2e2;
+      --red-text: #991b1b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); line-height: 1.5; }
+    header {
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 16px 32px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .brand h1 { font-size: 20px; font-weight: 700; }
+    .badge-offline { background: #eff6ff; color: var(--primary); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 1px solid #bfdbfe; }
+    .badge-on { background: var(--green-bg); color: var(--green-text); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
+    .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      padding: 9px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;
+      cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s;
+    }
+    .btn:hover { background: #f1f5f9; }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-whatsapp { background: #16a34a; color: #fff; border-color: #16a34a; }
+    .btn-whatsapp:hover { background: #15803d; }
+    .btn-danger { color: var(--red-text); border-color: #fecaca; background: #fff; }
+    .btn-danger:hover { background: var(--red-bg); }
+    .btn-success { background: #16a34a; color: #fff; border-color: #16a34a; width: 100%; padding: 12px; font-size: 15px; justify-content: center; }
+    .btn-success:hover { background: #15803d; }
+
+    .container { max-width: 1280px; margin: 28px auto; padding: 0 24px; }
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+    .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; }
+    .stat-label { font-size: 13px; color: var(--muted); font-weight: 500; }
+    .stat-value { font-size: 26px; font-weight: 700; margin-top: 4px; }
+
+    .upload-box {
+      background: var(--surface); border: 2px dashed #cbd5e1; border-radius: 12px;
+      padding: 24px; text-align: center; cursor: pointer; margin-bottom: 24px; transition: border-color 0.2s, background 0.2s;
+    }
+    .upload-box:hover, .upload-box.dragover { border-color: var(--primary); background: #eff6ff; }
+    .upload-title { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+    .upload-sub { font-size: 13px; color: var(--muted); }
+    #uploadStatus { margin-top: 10px; font-size: 14px; font-weight: 600; color: var(--primary); }
+
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow-x: auto; }
+    .tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 16px; background: #f8fafc; }
+    .tab { padding: 14px 18px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+    .tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 13px 16px; border-bottom: 1px solid var(--border); }
+    th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); background: #fcfcfd; }
+    tr:hover td { background: #f8fafc; cursor: pointer; }
+    .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .pill-approved { background: var(--green-bg); color: var(--green-text); }
+    .pill-review { background: var(--amber-bg); color: var(--amber-text); }
+    .pill-email { background: #e0e7ff; color: #3730a3; }
+    .pill-upload { background: #f1f5f9; color: #475569; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65);
+      display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); width: 100%; max-width: 1340px; height: 90vh;
+      border-radius: 14px; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-sm {
+      background: var(--surface); width: 100%; max-width: 580px; max-height: 90vh;
+      border-radius: 14px; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-header {
+      padding: 14px 24px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .split-body { display: grid; grid-template-columns: 1fr 1fr; flex: 1; overflow: hidden; }
+    .preview-pane { background: #1e293b; display: flex; align-items: center; justify-content: center; overflow: auto; padding: 16px; }
+    .preview-pane img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
+    .preview-pane iframe { width: 100%; height: 100%; border: none; border-radius: 6px; background: #fff; }
+    .form-pane { padding: 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+
+    .flag-box {
+      background: var(--amber-bg); border-left: 4px solid var(--amber-border);
+      color: var(--amber-text); padding: 12px 16px; border-radius: 8px; font-size: 13px;
+    }
+    .flag-box ul { margin-left: 18px; margin-top: 4px; }
+    .info-box {
+      background: #eff6ff; border-left: 4px solid var(--primary);
+      color: #1e3a8a; padding: 12px 14px; border-radius: 8px; font-size: 12.5px;
+    }
+    .wa-preview {
+      background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px;
+      padding: 12px; font-family: monospace; font-size: 12px; white-space: pre-wrap;
+      max-height: 170px; overflow-y: auto; color: #14532d;
+    }
+    .gst-section {
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+    }
+    .gst-section-title {
+      font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--primary); margin-bottom: 10px;
+    }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    .field input, .field select {
+      width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; background: #fff;
+    }
+    .field input:focus, .field select:focus { outline: none; border-color: var(--primary); }
+    .mono-upper { font-family: monospace; text-transform: uppercase; }
+    .items-table { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .items-table th, .items-table td { padding: 8px 12px; font-size: 13px; cursor: default; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>BillFlow AI</h1>
+      <span class="badge-offline">100% Local AI</span>
+      <span class="badge-on" id="emailBadge" style="display:none">Email Sync ON</span>
+      <span class="badge-on" id="waBadge" style="display:none">WhatsApp Month-End ON</span>
+    </div>
+    <div class="header-actions">
+      <button class="btn" onclick="openEmailModal()">Email Auto-Intake</button>
+      <button class="btn" id="syncNowBtn" onclick="syncEmailNow()">Sync Email Now</button>
+      <button class="btn btn-whatsapp" onclick="openWaModal()">WhatsApp Summary</button>
+      <a href="/api/v1/invoices/export/excel?only_approved=true" class="btn">Export Approved (.xlsx)</a>
+      <a href="/api/v1/invoices/export/excel" class="btn btn-primary">Export All (.xlsx)</a>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-label">Total Processed</div><div class="stat-value" id="statTotal">0</div></div>
+      <div class="stat-card"><div class="stat-label">Auto-Approved</div><div class="stat-value" style="color:#16a34a" id="statApproved">0</div></div>
+      <div class="stat-card"><div class="stat-label">Needs Review</div><div class="stat-value" style="color:#d97706" id="statReview">0</div></div>
+      <div class="stat-card"><div class="stat-label">Total Billed Value</div><div class="stat-value" id="statAmount">₹0</div></div>
+    </div>
+
+    <div class="upload-box" id="dropZone" onclick="document.getElementById('fileInput').click()">
+      <input type="file" id="fileInput" multiple accept=".pdf,.jpg,.jpeg,.png,.webp" hidden />
+      <div class="upload-title">Drop supplier invoices or receipt photos here, or click to browse</div>
+      <div class="upload-sub">Emailed PDFs &amp; bills drop automatically • Monthly summary auto-sends to WhatsApp on the last date of each month</div>
+      <div id="uploadStatus"></div>
+    </div>
+
+    <div class="panel">
+      <div class="tabs">
+        <div class="tab active" data-filter="all" onclick="setFilter('all', this)">All Invoices</div>
+        <div class="tab" data-filter="needs_review" onclick="setFilter('needs_review', this)">Needs Review</div>
+        <div class="tab" data-filter="approved" onclick="setFilter('approved', this)">Approved</div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Source</th>
+            <th>Date</th>
+            <th>Vendor</th>
+            <th>Supplier GSTIN</th>
+            <th>Invoice No.</th>
+            <th>Total</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="invoiceRows"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Split-Screen Verification Modal -->
+  <div class="modal-backdrop" id="reviewModal">
+    <div class="modal">
+      <div class="modal-header">
+        <strong id="modalTitle">Verify Invoice</strong>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-danger" onclick="deleteCurrentInvoice()">Delete Bill</button>
+          <button class="btn" onclick="closeModal()">Close (Esc)</button>
+        </div>
+      </div>
+      <div class="split-body">
+        <div class="preview-pane" id="previewPane"></div>
+        <div class="form-pane">
+          <div class="flag-box" id="flagBox" style="display:none">
+            <strong>Math / Data Check Flagged:</strong>
+            <ul id="flagList"></ul>
+          </div>
+
+          <div class="form-grid">
+            <div class="field"><label>Vendor Name (Supplier)</label><input id="fVendor" /></div>
+            <div class="field"><label>Invoice Number (Uses GSTIN if blank)</label><input id="fInvNo" /></div>
+            <div class="field"><label>Invoice Date (YYYY-MM-DD)</label><input id="fDate" placeholder="2025-01-10" /></div>
+            <div class="field"><label>Currency</label><input id="fCurrency" /></div>
+          </div>
+
+          <div class="gst-section">
+            <div class="gst-section-title">GST &amp; Tax Compliance Details</div>
+            <div class="form-grid">
+              <div class="field">
+                <label>Supplier GSTIN (15-Digit)</label>
+                <input id="fTaxId" class="mono-upper" maxlength="15" placeholder="e.g. 07BGUPD3647XXXX" />
+              </div>
+              <div class="field">
+                <label>Buyer / Customer GSTIN</label>
+                <input id="fBuyerTaxId" class="mono-upper" maxlength="15" placeholder="Optional" />
+              </div>
+              <div class="field"><label>Taxable Value (Subtotal)</label><input type="number" step="0.01" id="fSubtotal" /></div>
+              <div class="field"><label>Total GST Amount (CGST+SGST / IGST)</label><input type="number" step="0.01" id="fTax" /></div>
+              <div class="field"><label>Grand Total (Incl. GST)</label><input type="number" step="0.01" id="fTotal" /></div>
+            </div>
+          </div>
+
+          <div>
+            <label style="display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px;">Extracted Line Items</label>
+            <table class="items-table">
+              <thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Total</th></tr></thead>
+              <tbody id="modalLineItems"></tbody>
+            </table>
+          </div>
+
+          <button class="btn btn-success" onclick="saveAndApprove()">Approve &amp; Mark Verified</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Email Auto-Intake Settings Modal -->
+  <div class="modal-backdrop" id="emailModal">
+    <div class="modal-sm">
+      <div class="modal-header">
+        <strong>Email Auto-Intake Setup</strong>
+        <button class="btn" onclick="closeEmailModal()">Close</button>
+      </div>
+      <div class="form-pane">
+        <div class="info-box">
+          <strong>For Gmail:</strong> Turn on 2-Step Verification in your Google Account, open <em>myaccount.google.com/apppasswords</em>, generate a 16-letter password for <strong>BillFlow AI</strong>, and paste it below without spaces.
+        </div>
+
+        <label style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;cursor:pointer;">
+          <input type="checkbox" id="eEnabled" style="width:16px;height:16px;" />
+          Enable Automatic Background Email Sync
+        </label>
+
+        <div class="form-grid">
+          <div class="field"><label>IMAP Server</label><input id="eHost" placeholder="imap.gmail.com" /></div>
+          <div class="field"><label>IMAP Port</label><input type="number" id="ePort" placeholder="993" /></div>
+        </div>
+        <div class="field"><label>Billing Email Address</label><input id="eUser" placeholder="bills@yourbusiness.com" /></div>
+        <div class="field"><label>App Password</label><input type="password" id="ePass" placeholder="16-character App Password (leave blank to keep saved)" /></div>
+
+        <div id="emailLastStatus" style="font-size:12px;color:var(--muted);"></div>
+        <button class="btn btn-success" onclick="saveEmailConfig()">Save &amp; Activate Email Sync</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Monthly WhatsApp Summary Modal -->
+  <div class="modal-backdrop" id="waModal">
+    <div class="modal-sm">
+      <div class="modal-header">
+        <strong>Monthly WhatsApp Summary (Month-End Auto-Send)</strong>
+        <button class="btn" onclick="closeWaModal()">Close</button>
+      </div>
+      <div class="form-pane">
+        <div class="info-box">
+          <strong>Free 30-Second Activation:</strong><br/>
+          1. Save <strong>+34 698 28 89 73</strong> (CallMeBot) in your phone contacts.<br/>
+          2. Send <em>"I allow callmebot to send me messages"</em> on WhatsApp.<br/>
+          3. Paste the API Key it replies with below. BillFlow AI will automatically send your full monthly invoice summary on the <strong>last date of every month</strong> (28th/29th/30th/31st).
+        </div>
+
+        <label style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;cursor:pointer;">
+          <input type="checkbox" id="wEnabled" style="width:16px;height:16px;" />
+          Auto-Send Summary on Every Month's Last Date
+        </label>
+
+        <div class="form-grid">
+          <div class="field"><label>Your WhatsApp Number (with +91)</label><input id="wPhone" placeholder="+919876543210" /></div>
+          <div class="field">
+            <label>Delivery Time on Last Date</label>
+            <select id="wHour">
+              <option value="9">09:00 AM</option>
+              <option value="12">12:00 PM</option>
+              <option value="18" selected>06:00 PM</option>
+              <option value="20">08:00 PM</option>
+              <option value="21">09:00 PM</option>
+            </select>
+          </div>
+        </div>
+        <div class="field"><label>CallMeBot API Key</label><input type="password" id="wKey" placeholder="Paste API key (leave blank to keep saved)" /></div>
+
+        <div>
+          <label style="display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:4px;">Live Preview of This Month's WhatsApp Message</label>
+          <div class="wa-preview" id="waPreviewBox">Loading summary...</div>
+        </div>
+
+        <div id="waLastStatus" style="font-size:12px;color:var(--muted);"></div>
+
+        <div style="display:flex;gap:8px;">
+          <button class="btn" id="waSendNowBtn" onclick="sendWaNow()" style="flex:1;justify-content:center;">Send Test Summary Now</button>
+          <button class="btn" onclick="openWaWeb()" style="flex:1;justify-content:center;">Open in WhatsApp Web</button>
+        </div>
+        <button class="btn btn-success" onclick="saveWaConfig()">Save &amp; Enable Month-End Schedule</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let allInvoices = [];
+    let currentFilter = 'all';
+    let activeInvoiceId = null;
+    let currentWaPreview = '';
+
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+    async function loadInvoices() {
+      const res = await fetch('/api/v1/invoices');
+      allInvoices = await res.json();
+      renderStats();
+      renderTable();
+    }
+
+    async function loadEmailStatus() {
+      const res = await fetch('/api/v1/email/settings');
+      const data = await res.json();
+      const s = data.settings;
+      document.getElementById('emailBadge').style.display = s.enabled ? 'inline-block' : 'none';
+      document.getElementById('eEnabled').checked = !!s.enabled;
+      document.getElementById('eHost').value = s.imap_host || 'imap.gmail.com';
+      document.getElementById('ePort').value = s.imap_port || 993;
+      document.getElementById('eUser').value = s.email_user || '';
+      document.getElementById('ePass').value = '';
+      if (s.has_password) {
+        document.getElementById('ePass').placeholder = '•••••••••••••••• (Saved — leave blank to keep)';
+      }
+      const st = data.status;
+      document.getElementById('emailLastStatus').textContent = st.last_error
+        ? `Last error: ${st.last_error}`
+        : (st.last_checked ? `Last checked: ${new Date(st.last_checked).toLocaleTimeString()}` : 'Not checked yet.');
+    }
+
+    async function loadWaStatus() {
+      const res = await fetch('/api/v1/whatsapp/settings');
+      const data = await res.json();
+      const s = data.settings;
+      currentWaPreview = data.preview || '';
+      document.getElementById('waBadge').style.display = s.enabled ? 'inline-block' : 'none';
+      document.getElementById('wEnabled').checked = !!s.enabled;
+      document.getElementById('wPhone').value = s.normalized_phone || s.phone_number || '';
+      document.getElementById('wHour').value = String(s.send_hour ?? 18);
+      document.getElementById('wKey').value = '';
+      if (s.has_api_key) {
+        document.getElementById('wKey').placeholder = '•••••••• (Saved — leave blank to keep)';
+      }
+      document.getElementById('waPreviewBox').textContent = currentWaPreview;
+
+      const st = data.status;
+      document.getElementById('waLastStatus').textContent = st.last_error
+        ? `Last error: ${st.last_error}`
+        : (st.last_sent_at ? `Last sent: ${new Date(st.last_sent_at).toLocaleString()}` : 'Scheduled for the last date of every month.');
+    }
+
+    function renderStats() {
+      const approved = allInvoices.filter(i => i.status === 'approved').length;
+      const review = allInvoices.filter(i => i.status === 'needs_review').length;
+      const sum = allInvoices.reduce((acc, i) => acc + (Number(i.total_amount) || 0), 0);
+      document.getElementById('statTotal').textContent = allInvoices.length;
+      document.getElementById('statApproved').textContent = approved;
+      document.getElementById('statReview').textContent = review;
+      document.getElementById('statAmount').textContent = '₹' + sum.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    }
+
+    function setFilter(filter, el) {
+      currentFilter = filter;
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      el.classList.add('active');
+      renderTable();
+    }
+
+    function renderTable() {
+      const rows = allInvoices.filter(i => currentFilter === 'all' || i.status === currentFilter);
+      const tbody = document.getElementById('invoiceRows');
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:32px;">No invoices in this view yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map(inv => `
+        <tr onclick="openModal(${inv.id})">
+          <td>#${inv.id}</td>
+          <td>${inv.source === 'email'
+            ? '<span class="pill pill-email">Email</span>'
+            : '<span class="pill pill-upload">Upload</span>'}</td>
+          <td>${esc(inv.invoice_date || '—')}</td>
+          <td><strong>${esc(inv.vendor_name || 'Unknown Vendor')}</strong></td>
+          <td style="font-family:monospace;font-size:12.5px;">
+            ${inv.vendor_tax_id
+              ? esc(inv.vendor_tax_id)
+              : '<span style="color:#d97706;font-family:inherit;font-weight:600;">Missing</span>'}
+          </td>
+          <td>${esc(inv.invoice_number || inv.vendor_tax_id || '—')}</td>
+          <td><strong>${esc(inv.currency || 'INR')} ${inv.total_amount != null ? Number(inv.total_amount).toFixed(2) : '—'}</strong></td>
+          <td>
+            ${inv.status === 'approved'
+              ? '<span class="pill pill-approved">Approved</span>'
+              : '<span class="pill pill-review">Needs Review</span>'}
+          </td>
+          <td><button class="btn" onclick="event.stopPropagation(); openModal(${inv.id})">Review</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function openModal(id) {
+      const inv = allInvoices.find(i => i.id === id);
+      if (!inv) return;
+      activeInvoiceId = id;
+      document.getElementById('modalTitle').textContent = `Invoice #${inv.id} — ${inv.original_filename}`;
+
+      const isPdf = inv.original_filename.toLowerCase().endsWith('.pdf');
+      const fileUrl = `/api/v1/invoices/${inv.id}/file`;
+      document.getElementById('previewPane').innerHTML = isPdf
+        ? `<iframe src="${fileUrl}"></iframe>`
+        : `<img src="${fileUrl}?preview=1" alt="Invoice Preview" />`;
+
+      const flagBox = document.getElementById('flagBox');
+      if (inv.flags && inv.flags.length) {
+        flagBox.style.display = 'block';
+        document.getElementById('flagList').innerHTML = inv.flags.map(f => `<li>${esc(f)}</li>`).join('');
+      } else {
+        flagBox.style.display = 'none';
+      }
+
+      document.getElementById('fVendor').value = inv.vendor_name ?? '';
+      document.getElementById('fTaxId').value = inv.vendor_tax_id ?? '';
+      document.getElementById('fBuyerTaxId').value = inv.buyer_tax_id ?? '';
+      document.getElementById('fInvNo').value = inv.invoice_number ?? inv.vendor_tax_id ?? '';
+      document.getElementById('fDate').value = inv.invoice_date ?? '';
+      document.getElementById('fCurrency').value = inv.currency ?? 'INR';
+      document.getElementById('fSubtotal').value = inv.subtotal ?? '';
+      document.getElementById('fTax').value = inv.tax_amount ?? '';
+      document.getElementById('fTotal').value = inv.total_amount ?? '';
+
+      const itemsBody = document.getElementById('modalLineItems');
+      itemsBody.innerHTML = (inv.line_items || []).map(it => `
+        <tr>
+          <td>${esc(it.description)}</td>
+          <td>${it.quantity ?? '—'}</td>
+          <td>${it.unit_price ?? '—'}</td>
+          <td>${it.line_total ?? '—'}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="4" style="color:var(--muted)">No line items extracted</td></tr>';
+
+      document.getElementById('reviewModal').classList.add('open');
+    }
+
+    function closeModal() {
+      document.getElementById('reviewModal').classList.remove('open');
+      activeInvoiceId = null;
+    }
+
+    async function saveAndApprove() {
+      if (!activeInvoiceId) return;
+      const numOrNull = (v) => v === '' ? null : parseFloat(v);
+      const supplierGst = document.getElementById('fTaxId').value.trim().toUpperCase() || null;
+      const buyerGst = document.getElementById('fBuyerTaxId').value.trim().toUpperCase() || null;
+      const rawInvNo = document.getElementById('fInvNo').value.trim();
+
+      const payload = {
+        vendor_name: document.getElementById('fVendor').value.trim() || null,
+        vendor_tax_id: supplierGst,
+        buyer_tax_id: buyerGst,
+        invoice_number: rawInvNo || supplierGst || buyerGst || null,
+        invoice_date: document.getElementById('fDate').value.trim() || null,
+        currency: document.getElementById('fCurrency').value.trim() || 'INR',
+        subtotal: numOrNull(document.getElementById('fSubtotal').value),
+        tax_amount: numOrNull(document.getElementById('fTax').value),
+        total_amount: numOrNull(document.getElementById('fTotal').value),
+      };
+
+      await fetch(`/api/v1/invoices/${activeInvoiceId}/approve`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      closeModal();
+      await loadInvoices();
+    }
+
+    async function deleteCurrentInvoice() {
+      if (!activeInvoiceId) return;
+      if (!confirm('Delete this invoice permanently?')) return;
+      await fetch(`/api/v1/invoices/${activeInvoiceId}`, { method: 'DELETE' });
+      closeModal();
+      await loadInvoices();
+    }
+
+    async function openEmailModal() {
+      await loadEmailStatus();
+      document.getElementById('emailModal').classList.add('open');
+    }
+
+    function closeEmailModal() {
+      document.getElementById('emailModal').classList.remove('open');
+    }
+
+    async function saveEmailConfig() {
+      const payload = {
+        enabled: document.getElementById('eEnabled').checked,
+        imap_host: document.getElementById('eHost').value.trim() || 'imap.gmail.com',
+        imap_port: parseInt(document.getElementById('ePort').value || '993', 10),
+        email_user: document.getElementById('eUser').value.trim(),
+        email_password: document.getElementById('ePass').value.trim(),
+      };
+      await fetch('/api/v1/email/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      closeEmailModal();
+      await loadEmailStatus();
+      if (payload.enabled) syncEmailNow();
+    }
+
+    async function syncEmailNow() {
+      const btn = document.getElementById('syncNowBtn');
+      const statusEl = document.getElementById('uploadStatus');
+      btn.disabled = true;
+      btn.textContent = 'Checking Email...';
+      statusEl.textContent = 'Scanning inbox for unread invoice attachments...';
+      try {
+        const res = await fetch('/api/v1/email/sync-now', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.detail || 'Could not sync email.');
+        } else {
+          statusEl.textContent = data.message;
+          setTimeout(() => { statusEl.textContent = ''; }, 4000);
+          await loadInvoices();
+          await loadEmailStatus();
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sync Email Now';
+      }
+    }
+
+    async function openWaModal() {
+      await loadWaStatus();
+      document.getElementById('waModal').classList.add('open');
+    }
+
+    function closeWaModal() {
+      document.getElementById('waModal').classList.remove('open');
+    }
+
+    async function saveWaConfig() {
+      const payload = {
+        enabled: document.getElementById('wEnabled').checked,
+        phone_number: document.getElementById('wPhone').value.trim(),
+        send_hour: parseInt(document.getElementById('wHour').value || '18', 10),
+        api_key: document.getElementById('wKey').value.trim(),
+      };
+      await fetch('/api/v1/whatsapp/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      closeWaModal();
+      await loadWaStatus();
+      alert('WhatsApp month-end summary schedule saved!');
+    }
+
+    async function sendWaNow() {
+      const btn = document.getElementById('waSendNowBtn');
+      btn.disabled = true;
+      btn.textContent = 'Sending...';
+      try {
+        // Save current phone/key inputs first if entered
+        await fetch('/api/v1/whatsapp/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            enabled: document.getElementById('wEnabled').checked,
+            phone_number: document.getElementById('wPhone').value.trim(),
+            send_hour: parseInt(document.getElementById('wHour').value || '18', 10),
+            api_key: document.getElementById('wKey').value.trim(),
+          }),
+        });
+        const res = await fetch('/api/v1/whatsapp/send-now', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.detail || 'Failed to send WhatsApp summary.');
+        } else {
+          alert(data.message);
+          await loadWaStatus();
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Send Test Summary Now';
+      }
+    }
+
+    function openWaWeb() {
+      const digits = document.getElementById('wPhone').value.replace(/\D/g, '');
+      const phone = digits.length === 10 ? `91${digits}` : digits;
+      const url = phone
+        ? `https://wa.me/${phone}?text=${encodeURIComponent(currentWaPreview)}`
+        : `https://wa.me/?text=${encodeURIComponent(currentWaPreview)}`;
+      window.open(url, '_blank');
+    }
+
+    async function uploadFiles(files) {
+      const statusEl = document.getElementById('uploadStatus');
+      for (let i = 0; i < files.length; i++) {
+        statusEl.textContent = `Processing ${i + 1} of ${files.length}: ${files[i].name} with Local AI...`;
+        const fd = new FormData();
+        fd.append('file', files[i]);
+        const res = await fetch('/api/v1/invoices/ingest', { method: 'POST', body: fd });
+        if (res.status === 409) {
+          alert(`Skipped duplicate file: ${files[i].name}`);
+        } else if (!res.ok) {
+          const err = await res.json();
+          alert(`Error on ${files[i].name}: ${err.detail}`);
+        }
+      }
+      statusEl.textContent = 'Done!';
+      setTimeout(() => { statusEl.textContent = ''; }, 3000);
+      await loadInvoices();
+    }
+
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    fileInput.addEventListener('change', (e) => uploadFiles(e.target.files));
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      uploadFiles(e.dataTransfer.files);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { closeModal(); closeEmailModal(); closeWaModal(); }
+    });
+
+    loadInvoices();
+    loadEmailStatus();
+    loadWaStatus();
+    setInterval(loadInvoices, 15000);
+  </script>
+</body>
+</html>
